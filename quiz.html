@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz App - Multiple Choice</title>
+    <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #74ebd5, #acb6e5);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .quiz-container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            max-width: 600px;
+            width: 100%;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+        .question {
+            margin-bottom: 25px;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        .options {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .option {
+            padding: 12px 15px;
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1em;
+        }
+        .option:hover {
+            background: #e9ecef;
+            border-color: #adb5bd;
+        }
+        .option.selected {
+            background: #d4edda;
+            border-color: #28a745;
+            color: #155724;
+        }
+        .option.correct {
+            background: #d4edda;
+            border-color: #28a745;
+            color: #155724;
+        }
+        .option.incorrect {
+            background: #f8d7da;
+            border-color: #dc3545;
+            color: #721c24;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin-top: 25px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 25px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+        .result.show {
+            animation: fadeIn 0.5s;
+        }
+        .hidden {
+            display: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .progress {
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 0.9em;
+            color: #6c757d;
+        }
+        .restart {
+            background: #28a745;
+            margin-top: 15px;
+        }
+        .restart:hover {
+            background: #218838;
+        }
+        .score-display {
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 1em;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <div class="quiz-container">
+        <h1>General Knowledge Quiz</h1>
+        <div class="progress" id="progress">Question 1 of <span id="total-questions"></span></div>
+        <div class="score-display" id="high-score-display">High Score: 0</div>
+        
+        <div id="quiz">
+            <!-- Questions will be injected here by JavaScript -->
+        </div>
+
+        <button class="btn" id="submit-btn" onclick="checkAnswer()">Next Question</button>
+        <button class="btn restart hidden" id="restart-btn" onclick="restartQuiz()">Restart Quiz</button>
+
+        <div class="result hidden" id="result"></div>
+    </div>
+
+    <script>
+        // Quiz Data - You can easily add more questions here
+        const quizData = [
+            {
+                question: "Which planet is known as the Red Planet?",
+                options: ["Venus", "Mars", "Jupiter", "Saturn"],
+                correct: 1
+            },
+            {
+                question: "What is the largest ocean on Earth?",
+                options: ["Atlantic Ocean", "Indian Ocean", "Arctic Ocean", "Pacific Ocean"],
+                correct: 3
+            },
+            {
+                question: "Who painted the Mona Lisa?",
+                options: ["Vincent van Gogh", "Pablo Picasso", "Leonardo da Vinci", "Michelangelo"],
+                correct: 2
+            },
+            {
+                question: "What is the chemical symbol for gold?",
+                options: ["Go", "Gd", "Au", "Ag"],
+                correct: 2
+            },
+            {
+                question: "Which country is home to the kangaroo?",
+                options: ["India", "Brazil", "Australia", "South Africa"],
+                correct: 2
+            },
+            {
+                question: "In which year did the Titanic sink?",
+                options: ["1912", "1905", "1920", "1898"],
+                correct: 0
+            },
+            {
+                question: "What is the smallest prime number?",
+                options: ["0", "1", "2", "3"],
+                correct: 2
+            },
+            {
+                question: "Which language has the most native speakers?",
+                options: ["English", "Spanish", "Mandarin Chinese", "Hindi"],
+                correct: 2
+            },
+            {
+                question: "How many continents are there?",
+                options: ["5", "6", "7", "8"],
+                correct: 2
+            },
+            {
+                question: "What is the speed of light in vacuum?",
+                options: ["299,792 km/s", "150,000 km/s", "500,000 km/s", "1,000,000 km/s"],
+                correct: 0
+            }
+        ];
+
+        let currentQuestion = 0;
+        let score = 0;
+        let selectedOption = null;
+        let answered = false;
+        let highScore = 0;
+
+        const webApp = window.Telegram?.WebApp;
+        const quizElement = document.getElementById('quiz');
+        const submitBtn = document.getElementById('submit-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const resultElement = document.getElementById('result');
+        const progressElement = document.getElementById('progress');
+        const totalQuestionsElement = document.getElementById('total-questions');
+        const highScoreDisplay = document.getElementById('high-score-display');
+
+        // Telegram WebApp Integration
+        if (webApp) {
+            webApp.ready();
+            webApp.expand(); // Expand to full height
+
+            // Request fullscreen for better game experience
+            webApp.requestFullscreen();
+
+            // Set theme colors based on Telegram theme
+            webApp.setHeaderColor('bg_color');
+            document.body.style.background = `linear-gradient(135deg, ${webApp.themeParams.bg_color || '#74ebd5'}, ${webApp.themeParams.secondary_bg_color || '#acb6e5'})`;
+
+            // Haptic feedback setup
+            const haptic = webApp.HapticFeedback;
+
+            // Load high score from local storage
+            loadHighScore().then((hs) => {
+                highScore = hs;
+                updateHighScoreDisplay();
+            });
+
+            // Main Button for submitting score
+            const mainButton = webApp.MainButton;
+            mainButton.setText('Submit Score');
+            mainButton.onClick(submitScore);
+            mainButton.hide(); // Hide initially, show at end
+        }
+
+        function loadQuestion() {
+            const q = quizData[currentQuestion];
+            totalQuestionsElement.textContent = quizData.length;
+
+            quizElement.innerHTML = `
+                <div class="question">${currentQuestion + 1}. ${q.question}</div>
+                <div class="options">
+                    ${q.options.map((option, index) => `
+                        <div class="option" data-index="${index}" onclick="selectOption(${index})">
+                            ${String.fromCharCode(65 + index)}. ${option}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            progressElement.textContent = `Question ${currentQuestion + 1} of ${quizData.length}`;
+            submitBtn.textContent = currentQuestion === quizData.length - 1 ? 'Finish Quiz' : 'Next Question';
+            submitBtn.disabled = false;
+            answered = false;
+            selectedOption = null;
+            resultElement.classList.add('hidden');
+            removeSelectionStyles();
+        }
+
+        function selectOption(index) {
+            if (answered) return;
+            
+            selectedOption = index;
+            removeSelectionStyles();
+            const optionElement = document.querySelector(`.option[data-index="${index}"]`);
+            optionElement.classList.add('selected');
+
+            // Haptic feedback on selection
+            if (webApp && webApp.HapticFeedback) {
+                webApp.HapticFeedback.selectionChanged();
+            }
+        }
+
+        function removeSelectionStyles() {
+            document.querySelectorAll('.option').forEach(opt => {
+                opt.classList.remove('selected', 'correct', 'incorrect');
+            });
+        }
+
+        function checkAnswer() {
+            if (answered) {
+                nextQuestion();
+                return;
+            }
+
+            if (selectedOption === null) {
+                alert('Please select an answer!');
+                return;
+            }
+
+            answered = true;
+            const q = quizData[currentQuestion];
+            const correctIndex = q.correct;
+            const selectedElement = document.querySelector(`.option[data-index="${selectedOption}"]`);
+            const correctElement = document.querySelector(`.option[data-index="${correctIndex}"]`);
+
+            // Show correct/incorrect
+            if (selectedOption === correctIndex) {
+                score++;
+                selectedElement.classList.add('correct');
+
+                // Haptic success feedback
+                if (webApp && webApp.HapticFeedback) {
+                    webApp.HapticFeedback.notificationOccurred('success');
+                }
+            } else {
+                selectedElement.classList.add('incorrect');
+                correctElement.classList.add('correct');
+
+                // Haptic error feedback
+                if (webApp && webApp.HapticFeedback) {
+                    webApp.HapticFeedback.notificationOccurred('error');
+                }
+            }
+
+            submitBtn.textContent = 'Next';
+            submitBtn.disabled = false;
+
+            // Show explanation (optional - you can add explanations in quizData)
+            const explanation = q.explanation ? `<p style="margin-top:15px; font-style:italic; color:#555;">${q.explanation}</p>` : '';
+            resultElement.innerHTML = explanation;
+            resultElement.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            currentQuestion++;
+            if (currentQuestion < quizData.length) {
+                loadQuestion();
+            } else {
+                showFinalScore();
+            }
+        }
+
+        async function showFinalScore() {
+            // Check if new high score
+            if (score > highScore) {
+                highScore = score;
+                await saveHighScore(highScore);
+                updateHighScoreDisplay();
+
+                // Haptic impact for new high score
+                if (webApp && webApp.HapticFeedback) {
+                    webApp.HapticFeedback.impactOccurred('heavy');
+                }
+            }
+
+            quizElement.innerHTML = `
+                <div style="text-align:center; padding:20px;">
+                    <h2>Quiz Complete! 🎉</h2>
+                    <p style="font-size:1.5em; margin:20px 0;">Your Score: <strong>${score}/${quizData.length}</strong></p>
+                    <p>${getScoreMessage()}</p>
+                </div>
+            `;
+            submitBtn.classList.add('hidden');
+            restartBtn.classList.remove('hidden');
+            progressElement.classList.add('hidden');
+
+            // Show Telegram MainButton for score submission
+            if (webApp) {
+                webApp.MainButton.show();
+                webApp.MainButton.setParams({ color: webApp.themeParams.button_color || '#007bff', text_color: webApp.themeParams.button_text_color || '#ffffff' });
+            }
+        }
+
+        async function submitScore() {
+            if (!webApp) {
+                alert('Score: ' + score + '/' + quizData.length);
+                return;
+            }
+
+            // Send score data to bot
+            const data = JSON.stringify({
+                score: score,
+                total: quizData.length,
+                percentage: Math.round((score / quizData.length) * 100)
+            });
+            webApp.sendData(data);
+
+            // Optional: Close the app after submission
+            // webApp.close();
+        }
+
+        function getScoreMessage() {
+            const percentage = (score / quizData.length) * 100;
+            if (percentage === 100) return "Perfect! You're a genius! 🏆";
+            if (percentage >= 80) return "Excellent work! 🌟";
+            if (percentage >= 60) return "Good job! Keep learning! 👍";
+            if (percentage >= 40) return "Not bad! You can do better! 💪";
+            return "Keep trying! Every expert was once a beginner. 📚";
+        }
+
+        function restartQuiz() {
+            currentQuestion = 0;
+            score = 0;
+            submitBtn.classList.remove('hidden');
+            restartBtn.classList.add('hidden');
+            progressElement.classList.remove('hidden');
+            if (webApp) {
+                webApp.MainButton.hide();
+            }
+            loadQuestion();
+        }
+
+        async function saveHighScore(score) {
+            if (webApp && webApp.DeviceStorage) {
+                await webApp.DeviceStorage.setItem('quizHighScore', score.toString());
+            } else {
+                // Fallback to localStorage
+                localStorage.setItem('quizHighScore', score.toString());
+            }
+        }
+
+        async function loadHighScore() {
+            if (webApp && webApp.DeviceStorage) {
+                const hs = await webApp.DeviceStorage.getItem('quizHighScore');
+                return hs ? parseInt(hs) : 0;
+            } else {
+                // Fallback to localStorage
+                const hs = localStorage.getItem('quizHighScore');
+                return hs ? parseInt(hs) : 0;
+            }
+        }
+
+        function updateHighScoreDisplay() {
+            highScoreDisplay.textContent = `High Score: ${highScore}`;
+        }
+
+        // Initialize
+        window.onload = loadQuestion;
+    </script>
+</body>
+</html>
